@@ -119,4 +119,4 @@ export const KITCHEN_LISTS = [
   "staples", "out_of_stock", "use_soon", "freezer", "cravings", "cuisines", "skip", "notes",
 ] as const;
 export type KitchenList = (typeof KITCHEN_LISTS)[number];
-export type Kitchen = Record<KitchenList, string[]>;
+export type Kitchen = Record<KitchenList, string[]> & { cooking_for: number };

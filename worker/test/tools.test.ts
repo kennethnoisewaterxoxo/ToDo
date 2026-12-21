@@ -397,12 +397,18 @@ describe("recipe and kitchen tools", () => {
     await call("update_kitchen", { list: "staples", add: ["Olive oil", "Eggs"] });
     await call("update_kitchen", { list: "use_soon", add: ["½ cabbage"] });
     expect(await call("update_kitchen", { list: "staples", add: ["olive OIL", "Honey"], remove: ["eggs", "Rice"] })).toEqual({
-      staples: ["Olive oil", "Honey"], not_found: ["Rice"],
+      cooking_for: 4, staples: ["Olive oil", "Honey"], not_found: ["Rice"],
     });
     expect(await call("get_kitchen")).toMatchObject({ staples: ["Olive oil", "Honey"], use_soon: ["½ cabbage"], skip: [] });
     const { sha } = files.get("food/kitchen.yaml")!;
     await call("update_kitchen", { list: "staples", add: ["Honey"] });
     expect(files.get("food/kitchen.yaml")!.sha).toBe(sha); // nothing changed, so no commit
+
+    expect(await call("update_kitchen", { cooking_for: 6 })).toEqual({ cooking_for: 6 });
+    await call("update_kitchen", { list: "freezer", add: ["Peas"] });
+    expect(await call("get_kitchen")).toMatchObject({ cooking_for: 6, staples: ["Olive oil", "Honey"], freezer: ["Peas"] });
+    expect((await call("update_kitchen", { add: ["Peas"] })).error).toMatch(/which list/);
+    await expect(call("update_kitchen", { cooking_for: 0 })).rejects.toThrow();
   });
 
   it("returns only recent weeks in the meal history", async () => {

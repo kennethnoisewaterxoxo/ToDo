@@ -30,6 +30,22 @@ const LISTS: { group: string; lists: { key: KitchenList; title: string; hint: st
   },
 ];
 
+// One pick is one save, unlike a stepper that would commit every tap.
+function CookingFor({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  const options = Array.from({ length: Math.max(12, value) }, (_, i) => i + 1);
+  return (
+    <label className={`${shared.card} ${styles.cookingFor}`}>
+      <span>
+        <span className={shared.mealTitle}>Cooking for</span>
+        <span className={`${shared.meta} ${styles.hint}`}>New plans use this until you change it</span>
+      </span>
+      <select value={value} onChange={(e) => onChange(Number(e.target.value))}>
+        {options.map((n) => <option key={n} value={n}>{n} {n === 1 ? "person" : "people"}</option>)}
+      </select>
+    </label>
+  );
+}
+
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 function ListEditor({
@@ -109,6 +125,12 @@ export function Pantry({ onToggleSidebar }: { onToggleSidebar: () => void }) {
           LISTS.map(({ group, lists }) => (
             <section key={group} className={styles.group}>
               <h3 className={shared.day}>{group}</h3>
+              {group === "This week" && (
+                <CookingFor
+                  value={kitchen.cooking_for}
+                  onChange={(n) => update((k) => ({ ...k, cooking_for: n }), `Cooking for ${n}`)}
+                />
+              )}
               {lists.map(({ key, title, hint }) => (
                 <ListEditor
                   key={key}

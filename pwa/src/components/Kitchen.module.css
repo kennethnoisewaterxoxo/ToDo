@@ -5,6 +5,22 @@
   margin-bottom: 12px;
 }
 
+.cookingFor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cookingFor select {
+  width: auto;
+  flex-shrink: 0;
+}
+
+.hint {
+  display: block;
+}
+
 .star {
   color: var(--warning);
 }
@@ -60,7 +76,8 @@
 
 /* iOS zooms the page when focusing an input with text under 16px. */
 @media (max-width: 600px) {
-  .addRow input {
+  .addRow input,
+  .cookingFor select {
     font-size: 16px;
   }
 }

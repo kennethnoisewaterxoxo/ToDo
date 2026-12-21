@@ -528,7 +528,10 @@ async function readKitchen(): Promise<{ kitchen: Kitchen; sha?: string }> {
   if (!resp.ok && resp.status !== 404) throw new Error(`Failed to load the pantry: ${resp.status} ${resp.statusText}`);
   const data = resp.ok ? await resp.json() : null;
   const parsed = data ? (yaml.load(decodeBase64Utf8(data.content), { schema: yaml.CORE_SCHEMA }) as Partial<Kitchen> | null) : null;
-  const kitchen = Object.fromEntries(KITCHEN_LISTS.map((list) => [list, parsed?.[list] ?? []])) as Kitchen;
+  const kitchen = {
+    cooking_for: parsed?.cooking_for ?? 4,
+    ...Object.fromEntries(KITCHEN_LISTS.map((list) => [list, parsed?.[list] ?? []])),
+  } as Kitchen;
   return { kitchen, sha: data?.sha };
 }
 

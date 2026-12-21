@@ -45,7 +45,9 @@ export const recipeSchema = recipeFields.extend({
 export type Recipe = z.infer<typeof recipeSchema>;
 
 const items = z.array(z.string()).default([]);
+const cookingFor = z.number().int().min(1).max(30);
 export const kitchenSchema = z.object({
+  cooking_for: cookingFor.default(4),
   staples: items,
   out_of_stock: items,
   use_soon: items,
@@ -221,6 +223,7 @@ export function registerKitchenTools(server: McpServer, gh: GitHubClient, today:
     {
       description:
         "Return the pantry and food preferences used for meal planning and shopping. " +
+        "cooking_for: how many people each dinner should serve; scale recipes to it. " +
         "staples: always on hand, never buy. out_of_stock: staples to buy this time. use_soon: perishables to work into the plan. " +
         "freezer: stock to use before buying more. cravings: what the user is in the mood for. " +
         "cuisines: cuisines they enjoy. skip: never plan these. notes: general planning preferences.",
@@ -233,26 +236,38 @@ export function registerKitchenTools(server: McpServer, gh: GitHubClient, today:
     "update_kitchen",
     {
       description:
-        "Add items to, or remove items from, one list in the pantry and food preferences. See get_kitchen for what each list means.",
+        "Set how many people dinners are for, and/or add items to or remove items from one list in the pantry and food preferences. " +
+        "See get_kitchen for what each list means.",
       inputSchema: {
-        list: kitchenList,
+        cooking_for: cookingFor.optional().describe("New number of people to cook for."),
+        list: kitchenList.optional().describe("The list that add and remove apply to."),
         add: z.array(z.string().trim().min(1)).default([]),
         remove: z.array(z.string().trim().min(1)).default([]).describe("Items to remove, as get_kitchen returns them (case-insensitive)."),
       },
     },
-    async ({ list, add, remove }) => {
+    async ({ cooking_for, list, add, remove }) => {
+      if (!list && (add.length || remove.length)) return json({ error: "Say which list to add to or remove from." });
+      if (!list && cooking_for === undefined) return json({ error: "Nothing to update." });
       const { kitchen, sha } = await readKitchen(gh);
-      const key = (s: string) => s.trim().toLowerCase();
-      const removing = new Set(remove.map(key));
-      const had = new Set(kitchen[list].map(key));
-      const next = kitchen[list].filter((i) => !removing.has(key(i)));
-      for (const item of add) if (!next.some((i) => key(i) === key(item))) next.push(item);
-      const not_found = remove.filter((i) => !had.has(key(i)));
-      if (JSON.stringify(next) !== JSON.stringify(kitchen[list])) {
-        const text = yaml.dump({ ...kitchen, [list]: next }, { lineWidth: -1 });
-        await gh.writeFile(KITCHEN_PATH, text, `Update kitchen: ${list}`, sha);
+      const next: Kitchen = { ...kitchen, cooking_for: cooking_for ?? kitchen.cooking_for };
+      const not_found: string[] = [];
+      if (list) {
+        const key = (s: string) => s.trim().toLowerCase();
+        const removing = new Set(remove.map(key));
+        const had = new Set(kitchen[list].map(key));
+        next[list] = kitchen[list].filter((i) => !removing.has(key(i)));
+        for (const item of add) if (!next[list].some((i) => key(i) === key(item))) next[list].push(item);
+        not_found.push(...remove.filter((i) => !had.has(key(i))));
       }
-      return json({ [list]: next, ...(not_found.length ? { not_found } : {}) });
+      if (JSON.stringify(next) !== JSON.stringify(kitchen)) {
+        const what = [cooking_for !== undefined && `cooking for ${cooking_for}`, list].filter(Boolean).join(", ");
+        await gh.writeFile(KITCHEN_PATH, yaml.dump(next, { lineWidth: -1 }), `Update kitchen: ${what}`, sha);
+      }
+      return json({
+        cooking_for: next.cooking_for,
+        ...(list ? { [list]: next[list] } : {}),
+        ...(not_found.length ? { not_found } : {}),
+      });
     }
   );
 
