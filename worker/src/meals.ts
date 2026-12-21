@@ -8,16 +8,25 @@ import type { GitHubClient } from "./github";
 // file to show the plan and writes the approve / replace / remove decisions back.
 // pwa/src/types.ts mirrors these shapes.
 
-const MEALS_DIR = "meals";
+export const MEALS_DIR = "meals";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 
-const ingredientSchema = z.object({
+export const ingredientSchema = z.object({
   name: z.string().min(1).describe("Ingredient name without the amount, e.g. 'salmon fillet'."),
   qty: z.number().optional().describe("Numeric amount, e.g. 600. Omit for 'salt and pepper'."),
   unit: z.string().optional().describe("Unit for qty, e.g. 'g', 'ml', 'can', 'bunch'. Omit for plain counts."),
   note: z.string().optional().describe("Prep or clarification, e.g. 'diced' or 'about 2 large'."),
   pantry: z.boolean().optional().describe("true for a pantry staple that does not need buying."),
+});
+
+export const sourceSchema = z.object({
+  type: z
+    .enum(["saved", "nyt", "ai", "other", "wiki"])
+    .describe("saved: from the user's saved recipes (set recipe too). wiki: only in old plans; use saved."),
+  recipe: z.string().optional().describe("Slug of the saved recipe, when type is 'saved'."),
+  label: z.string().optional().describe("Where it came from, e.g. the published recipe's name."),
+  url: z.string().optional(),
 });
 
 const mealSchema = z.object({
@@ -26,13 +35,7 @@ const mealSchema = z.object({
   active_time: z.string().optional().describe("Hands-on time, e.g. '~25 min'."),
   total_time: z.string().optional().describe("Start to finish, e.g. '~65 min'."),
   est_cost: z.string().optional().describe("Estimated protein cost, e.g. '~$17'."),
-  source: z
-    .object({
-      type: z.enum(["wiki", "nyt", "ai", "other"]),
-      label: z.string().optional().describe("Where it came from, e.g. 'recipes/lemon-herb-baked-salmon'."),
-      url: z.string().optional(),
-    })
-    .describe("Where the recipe came from."),
+  source: sourceSchema.describe("Where the recipe came from."),
   description: z.string().default(""),
   serves: z.string().optional().describe("e.g. '4, plus leftovers for Thursday'."),
   ingredients: z.array(ingredientSchema),
@@ -77,7 +80,7 @@ const planSchema = z.object({
 export type MealPlan = z.infer<typeof planSchema>;
 type MealDay = z.infer<typeof daySchema>;
 
-function addDays(iso: string, days: number): string {
+export function addDays(iso: string, days: number): string {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
@@ -131,7 +134,7 @@ async function readPlan(gh: GitHubClient, week?: string): Promise<{ plan: MealPl
   return file ? { plan: parsePlan(file.text), sha: file.sha } : null;
 }
 
-function json(value: unknown) {
+export function json(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] };
 }
 

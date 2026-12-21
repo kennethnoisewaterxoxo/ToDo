@@ -1,0 +1,66 @@
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.star {
+  color: var(--warning);
+}
+
+.chips {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  padding-left: 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.chip button {
+  flex-shrink: 0;
+  min-width: 32px;
+  min-height: 32px;
+  color: var(--text-muted);
+}
+
+.chip button:hover {
+  color: var(--danger);
+}
+
+.addRow {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.addBtn {
+  padding: 8px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  font-weight: 500;
+}
+
+.addBtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* iOS zooms the page when focusing an input with text under 16px. */
+@media (max-width: 600px) {
+  .addRow input {
+    font-size: 16px;
+  }
+}

@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { GitHubClient } from "./github";
+import { registerKitchenTools } from "./kitchen";
 import { registerMealTools } from "./meals";
 import type { Env, Recurring, ShoppingItem, Task } from "./types";
 
@@ -354,6 +355,7 @@ export function buildServer(env: Env): McpServer {
   });
 
   registerMealTools(server, gh, today);
+  registerKitchenTools(server, gh, today);
 
   return server;
 }

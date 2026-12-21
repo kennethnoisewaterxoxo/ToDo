@@ -14,8 +14,9 @@ const STATUS_LABEL: Record<Plan["status"], string> = {
   executed: "Shopping done",
 };
 
-const SOURCE_LABEL: Record<Meal["source"]["type"], string> = {
-  wiki: "Your wiki",
+export const SOURCE_LABEL: Record<Meal["source"]["type"], string> = {
+  saved: "Your recipes",
+  wiki: "Your recipes",
   nyt: "NYT Cooking",
   ai: "AI-generated",
   other: "Other",
@@ -82,7 +83,7 @@ function inline(text: string): ReactNode[] {
   });
 }
 
-function Markdown({ text }: { text: string }) {
+export function Markdown({ text }: { text: string }) {
   return (
     <div className={styles.markdown}>
       {text.split("\n").map((line, i) => {
@@ -118,7 +119,7 @@ function Section({ title, text }: { title: string; text: string }) {
   );
 }
 
-function Recipe({ meal }: { meal: Meal }) {
+export function Recipe({ meal }: { meal: Pick<Meal, "serves" | "ingredients" | "steps"> }) {
   return (
     <div className={styles.recipe}>
       <div className={styles.recipeLabel}>Ingredients{meal.serves ? ` (serves ${meal.serves})` : ""}</div>

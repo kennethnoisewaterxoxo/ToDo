@@ -26,6 +26,16 @@ async function fakeFetch(input: RequestInfo | URL, init: RequestInit = {}): Prom
   expect(new Headers(init.headers).get("user-agent")).toBeTruthy();
 
   if (url.pathname === "/graphql") {
+    const expression = JSON.parse(String(init.body)).variables.expression as string | undefined;
+    if (expression) {
+      const dir = expression.replace(/^HEAD:/, "") + "/";
+      const entries = [...files]
+        .filter(([p]) => p.startsWith(dir) && !p.slice(dir.length).includes("/"))
+        .map(([p, f]) => ({
+          name: p.slice(dir.length), type: "blob", object: { text: f.text, isTruncated: false, isBinary: false },
+        }));
+      return Response.json({ data: { repository: { object: entries.length ? { entries } : null } } });
+    }
     const lists = new Map<string, any[]>();
     for (const [path, f] of files) {
       const m = path.match(/^tasks\/([^/]+)\/([^/]+)$/);
@@ -318,5 +328,93 @@ describe("meal plan tools", () => {
     });
     expect(await call("get_meal_plan")).toMatchObject({ status: "executed", execution: "Cart loaded — 28 items" });
     expect((await call("save_meal_plan", { plan: plan(), overwrite_approved: true })).saved).toBe("2026-11-09");
+  });
+});
+
+describe("recipe and kitchen tools", () => {
+  const recipe = (over: Record<string, unknown> = {}) => ({
+    title: "Crème Fraîche Salmon", protein: "Salmon", tags: ["quick"],
+    ingredients: [{ name: "salmon fillet", qty: 600, unit: "g" }, { name: "salt", pantry: true }],
+    steps: ["Bake it."], notes: "Good — repeat.", ...over,
+  });
+
+  it("saves, reads, protects, edits and deletes a recipe", async () => {
+    const call = await connect();
+    expect(await call("list_recipes")).toEqual([]);
+    expect(await call("save_recipe", { recipe: recipe() })).toMatchObject({ saved: "creme-fraiche-salmon", replaced: false });
+    expect([...files.keys()]).toEqual(["recipes/creme-fraiche-salmon.yaml"]);
+    expect(await call("get_recipe", { slug: "creme-fraiche-salmon" })).toMatchObject({
+      title: "Crème Fraîche Salmon", favourite: false, notes: "Good — repeat.", created: "2026-10-08",
+    });
+    expect((await call("save_recipe", { recipe: recipe({ steps: ["Lost"] }) })).error).toMatch(/already exists/);
+    expect((await call("get_recipe", { slug: "creme-fraiche-salmon" })).steps).toEqual(["Bake it."]);
+
+    vi.setSystemTime(new Date("2026-10-20T18:00:00Z"));
+    await call("save_recipe", { slug: "creme-fraiche-salmon", recipe: recipe({ favourite: true }), overwrite: true });
+    expect(await call("get_recipe", { slug: "creme-fraiche-salmon" })).toMatchObject({
+      favourite: true, created: "2026-10-08", updated: "2026-10-20",
+    });
+    expect(await call("delete_recipe", { slug: "creme-fraiche-salmon" })).toEqual({ deleted: "creme-fraiche-salmon" });
+    expect(files.size).toBe(0);
+    expect((await call("get_recipe", { slug: "creme-fraiche-salmon" })).error).toMatch(/No recipe/);
+  });
+
+  it("rejects a slug that would leave the recipes folder", async () => {
+    const call = await connect();
+    await expect(call("save_recipe", { slug: "../tasks/x", recipe: recipe() })).rejects.toThrow();
+    await expect(call("delete_recipe", { slug: "../food/kitchen" })).rejects.toThrow();
+    expect(calls).toEqual([]);
+  });
+
+  it("filters recipes, skips malformed files and reports when each was last planned", async () => {
+    const call = await connect();
+    await call("save_recipe", { recipe: recipe({ favourite: true }) });
+    await call("save_recipe", { recipe: recipe({ title: "Lamb", protein: "Lamb", ingredients: [{ name: "apricots" }] }) });
+    put("recipes/broken.yaml", "title: [");
+    const day = (date: string, source: object) => ({
+      date, kind: "cook", meal: { title: "x", source, ingredients: [], steps: [] },
+    });
+    await call("save_meal_plan", {
+      plan: { week: "2026-09-28", days: [
+        day("2026-09-28", { type: "wiki", label: "recipes/lamb" }),
+        day("2026-09-29", { type: "saved", recipe: "creme-fraiche-salmon" }),
+      ] },
+    });
+    calls = [];
+    const all = await call("list_recipes");
+    expect(calls).toEqual(["POST /graphql", "POST /graphql"]);
+    expect(all.map((r: any) => [r.slug, r.last_planned])).toEqual([
+      ["creme-fraiche-salmon", "2026-09-29"], ["lamb", "2026-09-28"],
+    ]);
+    expect(all[0]).not.toHaveProperty("steps");
+    expect((await call("list_recipes", { query: "APRICOT" })).map((r: any) => r.slug)).toEqual(["lamb"]);
+    expect((await call("list_recipes", { favourites_only: true })).map((r: any) => r.slug)).toEqual(["creme-fraiche-salmon"]);
+  });
+
+  it("edits one kitchen list and leaves the others alone", async () => {
+    const call = await connect();
+    expect((await call("get_kitchen")).staples).toEqual([]);
+    await call("update_kitchen", { list: "staples", add: ["Olive oil", "Eggs"] });
+    await call("update_kitchen", { list: "use_soon", add: ["½ cabbage"] });
+    expect(await call("update_kitchen", { list: "staples", add: ["olive OIL", "Honey"], remove: ["eggs", "Rice"] })).toEqual({
+      staples: ["Olive oil", "Honey"], not_found: ["Rice"],
+    });
+    expect(await call("get_kitchen")).toMatchObject({ staples: ["Olive oil", "Honey"], use_soon: ["½ cabbage"], skip: [] });
+    const { sha } = files.get("food/kitchen.yaml")!;
+    await call("update_kitchen", { list: "staples", add: ["Honey"] });
+    expect(files.get("food/kitchen.yaml")!.sha).toBe(sha); // nothing changed, so no commit
+  });
+
+  it("returns only recent weeks in the meal history", async () => {
+    const call = await connect();
+    for (const week of ["2026-08-31", "2026-09-07", "2026-10-05"]) {
+      await call("save_meal_plan", { plan: { week, days: [
+        { date: week, kind: "cook", meal: { title: `Dinner ${week}`, source: { type: "ai" }, ingredients: [], steps: [] } },
+      ] } });
+    }
+    // Today is 2026-10-08, so four weeks back is 2026-09-10, inside the week of 09-07.
+    const history = await call("get_meal_history");
+    expect(history.map((w: any) => w.week)).toEqual(["2026-10-05", "2026-09-07"]);
+    expect(history[0].dinners).toEqual([{ date: "2026-10-05", title: "Dinner 2026-10-05", source: { type: "ai" } }]);
   });
 });

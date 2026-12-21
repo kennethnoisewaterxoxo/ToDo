@@ -6,11 +6,13 @@ import { TaskList } from "./components/TaskList";
 import { TaskDetail } from "./components/TaskDetail";
 import { ShoppingList } from "./components/ShoppingList";
 import { MealPlan } from "./components/MealPlan";
+import { Recipes } from "./components/Recipes";
+import { Pantry } from "./components/Pantry";
 import { useTasks } from "./hooks/useTasks";
 import type { Task } from "./types";
 import styles from "./App.module.css";
 
-export type View = "today" | "overdue" | "all" | "shopping" | "meals" | { list: string };
+export type View = "today" | "overdue" | "all" | "shopping" | "meals" | "recipes" | "pantry" | { list: string };
 
 export default function App() {
   const [configured, setConfigured] = useState(isConfigured());
@@ -80,7 +82,7 @@ export default function App() {
       )}
       <Sidebar
         view={view}
-        onViewChange={(v) => { setView(v); setSidebarOpen(false); if (v === "shopping" || v === "meals") setSelected(null); }}
+        onViewChange={(v) => { setView(v); setSidebarOpen(false); if (v === "shopping" || v === "meals" || v === "recipes" || v === "pantry") setSelected(null); }}
         lists={lists}
         tasks={tasks}
         isOpen={sidebarOpen}
@@ -92,6 +94,10 @@ export default function App() {
           <ShoppingList onToggleSidebar={() => setSidebarOpen((o) => !o)} />
         ) : view === "meals" ? (
           <MealPlan onToggleSidebar={() => setSidebarOpen((o) => !o)} />
+        ) : view === "recipes" ? (
+          <Recipes onToggleSidebar={() => setSidebarOpen((o) => !o)} />
+        ) : view === "pantry" ? (
+          <Pantry onToggleSidebar={() => setSidebarOpen((o) => !o)} />
         ) : (
           <TaskList
             tasks={visibleTasks}

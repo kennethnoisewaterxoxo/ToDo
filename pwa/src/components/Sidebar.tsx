@@ -93,6 +93,8 @@ export function Sidebar({ view, onViewChange, lists, tasks, isOpen, onClose, onO
         <div className={styles.tiles}>
           <Tile icon="🛒" label="Shopping" active={isActive("shopping")} onClick={() => onViewChange("shopping")} />
           <Tile icon="🍽️" label="Meal Plan" active={isActive("meals")} onClick={() => onViewChange("meals")} />
+          <Tile icon="📖" label="Recipes" active={isActive("recipes")} onClick={() => onViewChange("recipes")} />
+          <Tile icon="🥫" label="Pantry" active={isActive("pantry")} onClick={() => onViewChange("pantry")} />
         </div>
       </section>
 

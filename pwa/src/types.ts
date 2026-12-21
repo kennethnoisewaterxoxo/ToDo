@@ -48,13 +48,20 @@ export interface Ingredient {
   pantry?: boolean;
 }
 
+export interface RecipeSource {
+  type: "saved" | "nyt" | "ai" | "other" | "wiki";
+  recipe?: string;
+  label?: string;
+  url?: string;
+}
+
 export interface Meal {
   title: string;
   protein?: string;
   active_time?: string;
   total_time?: string;
   est_cost?: string;
-  source: { type: "wiki" | "nyt" | "ai" | "other"; label?: string; url?: string };
+  source: RecipeSource;
   description: string;
   serves?: string;
   ingredients: Ingredient[];
@@ -85,3 +92,31 @@ export interface MealPlan {
   notes: string;
   execution: string;
 }
+
+// --- Recipe box (recipes/{slug}.yaml) and pantry (food/kitchen.yaml). ---
+// Mirrors the schemas in worker/src/kitchen.ts.
+
+export interface SavedRecipe {
+  slug: string;
+  title: string;
+  description?: string;
+  protein?: string;
+  cuisine?: string;
+  meal_type?: string;
+  season?: string;
+  serves?: string;
+  active_time?: string;
+  total_time?: string;
+  favourite?: boolean;
+  tags?: string[];
+  source?: RecipeSource;
+  ingredients: Ingredient[];
+  steps: string[];
+  notes?: string;
+}
+
+export const KITCHEN_LISTS = [
+  "staples", "out_of_stock", "use_soon", "freezer", "cravings", "cuisines", "skip", "notes",
+] as const;
+export type KitchenList = (typeof KITCHEN_LISTS)[number];
+export type Kitchen = Record<KitchenList, string[]>;

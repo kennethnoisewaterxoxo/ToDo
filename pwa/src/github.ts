@@ -1,5 +1,5 @@
 import yaml from "js-yaml";
-import type { Task, ShoppingItem, MealPlan } from "./types";
+import { KITCHEN_LISTS, type Kitchen, type MealPlan, type SavedRecipe, type ShoppingItem, type Task } from "./types";
 
 const GITHUB_API = "https://api.github.com";
 
@@ -479,4 +479,78 @@ export async function saveMealPlan(plan: MealPlan, sha: string, message: string)
   if (resp.status === 409) throw new MealPlanConflictError("The meal plan was changed elsewhere.");
   if (!resp.ok) throw new Error(`Failed to save meal plan: ${resp.status} ${resp.statusText}`);
   return (await resp.json()).content.sha;
+}
+
+// --- Recipes and pantry ---
+
+const RECIPES_QUERY = `
+query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    object(expression: "HEAD:recipes") {
+      ... on Tree { entries { name object { ... on Blob { text isTruncated } } } }
+    }
+  }
+}`;
+
+// Every saved recipe in one request, by title.
+export async function fetchRecipes(): Promise<SavedRecipe[]> {
+  const [owner, name] = getConfig().repo.split("/");
+  const resp = await ghFetch(`${GITHUB_API}/graphql`, {
+    method: "POST",
+    body: JSON.stringify({ query: RECIPES_QUERY, variables: { owner, name } }),
+  });
+  if (!resp.ok) throw new Error(`Failed to load recipes: ${resp.status} ${resp.statusText}`);
+  const json = await resp.json();
+  if (json.errors?.length) throw new Error(json.errors[0].message);
+  if (!json.data?.repository) throw new Error("Repository not found or token lacks access");
+
+  const recipes: SavedRecipe[] = [];
+  type Entry = { name: string; object: { text?: string | null; isTruncated?: boolean } | null };
+  for (const { name: file, object: blob } of (json.data.repository.object?.entries ?? []) as Entry[]) {
+    if (!file.endsWith(".yaml") || !blob?.text || blob.isTruncated) continue;
+    try {
+      const recipe = yaml.load(blob.text, { schema: yaml.CORE_SCHEMA }) as SavedRecipe;
+      if (!recipe?.title || !Array.isArray(recipe.ingredients) || !Array.isArray(recipe.steps)) {
+        throw new Error("missing title, ingredients or steps");
+      }
+      recipes.push({ ...recipe, slug: file.replace(/\.yaml$/, "") });
+    } catch (err) {
+      console.warn(`Skipping malformed recipe ${file}:`, err);
+    }
+  }
+  return recipes.sort((a, b) => a.title.localeCompare(b.title));
+}
+
+const KITCHEN_PATH = "food/kitchen.yaml";
+
+async function readKitchen(): Promise<{ kitchen: Kitchen; sha?: string }> {
+  const resp = await ghFetch(repoUrl(KITCHEN_PATH));
+  if (!resp.ok && resp.status !== 404) throw new Error(`Failed to load the pantry: ${resp.status} ${resp.statusText}`);
+  const data = resp.ok ? await resp.json() : null;
+  const parsed = data ? (yaml.load(decodeBase64Utf8(data.content), { schema: yaml.CORE_SCHEMA }) as Partial<Kitchen> | null) : null;
+  const kitchen = Object.fromEntries(KITCHEN_LISTS.map((list) => [list, parsed?.[list] ?? []])) as Kitchen;
+  return { kitchen, sha: data?.sha };
+}
+
+export async function fetchKitchen(): Promise<Kitchen> {
+  return (await readKitchen()).kitchen;
+}
+
+// Applies a change to the latest saved file and returns the result. If someone else
+// (Claude, another device) saves in between, re-reads and applies it again.
+export async function changeKitchen(change: (k: Kitchen) => Kitchen, message: string): Promise<Kitchen> {
+  for (let attempt = 0; ; attempt++) {
+    const { kitchen, sha } = await readKitchen();
+    const next = change(kitchen);
+    if (next === kitchen) return kitchen; // nothing to save
+    const bytes = new TextEncoder().encode(yaml.dump(next, { lineWidth: -1 }));
+    const content = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+    const resp = await fetch(repoUrl(KITCHEN_PATH), {
+      method: "PUT",
+      headers: headers(),
+      body: JSON.stringify({ message, content, ...(sha ? { sha } : {}) }),
+    });
+    if (resp.ok) return next;
+    if (resp.status !== 409 || attempt >= 2) throw new Error(`${resp.status} ${resp.statusText}`.trim());
+  }
 }

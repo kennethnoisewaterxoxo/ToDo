@@ -78,6 +78,17 @@ Claude has access to the following tools:
 - **`pwa/`** — React + Vite PWA, deployed to GitHub Pages via GitHub Actions
 - **Task data repo** — separate private GitHub repository (`todo-tasks`)
 
+## Kitchen
+
+The same private repo holds everything meal planning needs, so nothing depends on a particular computer:
+
+- `meals/{monday}.yaml`: one weekly plan per file, reviewed and approved in the PWA
+- `recipes/{slug}.yaml`: saved recipes, in the same ingredient format as a planned meal
+- `food/kitchen.yaml`: pantry staples, what's out of stock, use-soon and freezer items, cravings and preferences
+- `shopping/list.yaml`: the shopping list
+
+Any Claude client with the connector (chat, scheduled tasks, Claude Duet) can read and update these. The schemas live in `worker/src/meals.ts` and `worker/src/kitchen.ts`.
+
 ## Setup
 
 1. Create a private GitHub repo for task data with a `tasks/inbox/` folder

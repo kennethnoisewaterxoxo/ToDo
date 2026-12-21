@@ -137,6 +137,18 @@ query($owner: String!, $name: String!) {
   }
 }`;
 
+// Every file directly inside one folder, with its text, in one request.
+const DIR_QUERY = `
+query($owner: String!, $name: String!, $expression: String!) {
+  repository(owner: $owner, name: $name) {
+    object(expression: $expression) {
+      ... on Tree {
+        entries { name type object { ... on Blob { text isTruncated isBinary } } }
+      }
+    }
+  }
+}`;
+
 interface TreeEntry {
   name: string;
   path?: string;
@@ -182,20 +194,36 @@ export class GitHubClient {
     throw new GitHubError(`${what}: GitHub ${resp.status} ${resp.statusText} ${body.slice(0, 200)}`.trim());
   }
 
-  private async listTree(): Promise<TreeEntry[]> {
+  // The entries of the folder a GraphQL query selects as repository.object.
+  private async queryTree(query: string, what: string, variables: Record<string, string> = {}): Promise<TreeEntry[]> {
     const resp = await this.request(`${GITHUB_API}/graphql`, {
       method: "POST",
-      body: JSON.stringify({ query: TASKS_QUERY, variables: { owner: this.owner, name: this.name } }),
+      body: JSON.stringify({ query, variables: { owner: this.owner, name: this.name, ...variables } }),
     });
-    if (!resp.ok) await this.fail(resp, "Failed to list tasks");
+    if (!resp.ok) await this.fail(resp, `Failed to list ${what}`);
     const json = (await resp.json()) as { data?: any; errors?: { message: string }[] };
     if (json.errors?.length) {
-      throw new GitHubError(`Failed to list tasks: ${json.errors.map((e) => e.message).join("; ")}`);
+      throw new GitHubError(`Failed to list ${what}: ${json.errors.map((e) => e.message).join("; ")}`);
     }
     const repository = json.data?.repository;
     if (!repository) throw new GitHubError(`Repository ${this.repo} not found or token lacks access`);
-    // No tasks/ folder yet: an empty repo, not an error.
+    // Folder doesn't exist yet: empty, not an error.
     return repository.object?.entries ?? [];
+  }
+
+  private listTree(): Promise<TreeEntry[]> {
+    return this.queryTree(TASKS_QUERY, "tasks");
+  }
+
+  async readDir(path: string): Promise<{ name: string; text: string }[]> {
+    const files: { name: string; text: string }[] = [];
+    for (const entry of await this.queryTree(DIR_QUERY, path, { expression: `HEAD:${path}` })) {
+      const blob = entry.object;
+      if (entry.type !== "blob" || !blob || blob.isBinary) continue;
+      if (blob.isTruncated || blob.text == null) throw new GitHubError(`File too large to read: ${path}/${entry.name}`);
+      files.push({ name: entry.name, text: blob.text });
+    }
+    return files;
   }
 
   async getLists(): Promise<string[]> {
